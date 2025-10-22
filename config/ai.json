@@ -1,0 +1,11 @@
+{
+  "apiEndpoint": "",
+  "model": "",
+  "temperature": "",
+  "maxTokens": "",
+  "minIntervalMs": "",
+  "maxIntervalMs": "",
+  "tokenBudget": "",
+  "retryAttempts": "",
+  "enableComments": ""
+}
