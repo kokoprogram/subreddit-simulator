@@ -45,7 +45,7 @@ export function renderPostCard(post, pinnedPostId) {
 
 export function renderFeed(posts, pinnedPostId) {
   if (!posts || posts.length === 0) {
-    return '<p>No posts yet. Simulate or create one!</p>';
+    return '<p class="empty-state">No posts yet. Simulate or create one!</p>';
   }
   return posts
     .sort((a, b) => new Date(b.createdAt).valueOf() - new Date(a.createdAt).valueOf())

@@ -1,5 +1,6 @@
 import express from 'express';
 import { readAiConfig, writeAiConfig, testApiKey, encryptApiKey, saveApiKeyToSession, getDecryptedApiKey } from '../controllers/openrouter.js';
+import type { AiConfig } from '../controllers/openrouter.js';
 import { store } from '../utils/fileStore.js';
 import { simulationEngine } from '../controllers/simulation.js';
 import { v4 as uuid } from 'uuid';
@@ -30,7 +31,7 @@ router.get('/config', async (_req, res) => {
 });
 
 router.post('/config', async (req, res) => {
-  await writeAiConfig(req.body);
+  await writeAiConfig(req.body as Partial<AiConfig>);
   res.json({ success: true });
 });
 

@@ -12,7 +12,7 @@ Craft thriving subreddit cultures powered by modular OpenRouter AI settings. Thi
 
 ## 🗂️ Project Layout
 ```
-/config/ai.json          ← Blank AI settings template
+/config/ai.json          ← AI settings defaults (safe pacing + dolphin model)
 /data/*.json             ← Lightweight JSON persistence
 /frontend/*.js, *.css    ← Client UI modules (ES modules)
 /public/index.html       ← Entry point served by Express
@@ -41,14 +41,14 @@ npm run dev
 ```
 
 ## ⚙️ Configuration
-- Edit `config/ai.json` or use the in-app AI Settings panel. All fields ship blank so you can define endpoints, models, retry logic, and pacing to match your OpenRouter plan.
+- Edit `config/ai.json` or use the in-app AI Settings panel. Sensible defaults ship with the lightweight `cognitivecomputations/dolphin-mistral-24b-venice-edition:free` model, conservative retry logic, and two-to-five minute simulation intervals so you can test safely before tuning.
 - Provide `SESSION_SECRET` in production to secure session cookies and encryption.
 
 ## 🔐 OpenRouter API Flow
 1. Enter your API key on first load.
-2. Backend validates the key via `openrouter/openai/gpt-4o-mini` with a 1-token ping.
+2. Backend validates the key via `cognitivecomputations/dolphin-mistral-24b-venice-edition:free` with a 1-token ping.
 3. Key is encrypted server-side and stored in the session (never written to disk).
-4. Simulation calls proxy through the backend with exponential backoff and fallback content caching.
+4. Simulation calls proxy through the backend with exponential backoff and culture-aware local fallbacks if OpenRouter is unavailable.
 
 ## 🛠️ Simulation Loop
 - Manual trigger: **Simulate Post** button sends a single request.

@@ -7,54 +7,83 @@
     <link rel="stylesheet" href="/frontend/theme.css" />
   </head>
   <body>
-    <div id="app" class="app-shell">
-      <aside class="sidebar">
-        <section class="key-setup" id="key-setup">
-          <h2>OpenRouter Setup</h2>
-          <p>Enter your OpenRouter API key to begin the simulation.</p>
-          <input type="password" id="api-key-input" placeholder="sk-or-v1..." />
-          <button id="test-key-btn">Test Connection</button>
+    <header class="top-bar">
+      <div>
+        <h1>Subreddit Simulator</h1>
+        <p>Create vibrant communities and let AI inhabitants keep the conversation flowing.</p>
+      </div>
+    </header>
+    <main class="layout">
+      <aside class="panel">
+        <section class="card" id="key-setup">
+          <h2>Connect OpenRouter</h2>
+          <p>Verify your API key once per session to unlock live AI posting.</p>
+          <div class="input-row">
+            <input type="password" id="api-key-input" placeholder="sk-or-v1..." aria-label="OpenRouter API key" />
+            <button id="test-key-btn" class="primary">Verify key</button>
+          </div>
           <p class="status" id="key-status"></p>
-          <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get your key</a>
+          <a class="link" href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a key from OpenRouter</a>
         </section>
-        <section class="ai-settings" id="ai-settings"></section>
-        <section class="subreddit-form">
-          <h2>Create Subreddit</h2>
-          <form id="create-subreddit-form">
-            <input type="text" name="name" placeholder="Subreddit Name" required />
-            <input type="text" name="icon" placeholder="Icon URL" />
-            <input type="color" name="themeColor" value="#ff4500" />
-            <input type="text" name="tone" placeholder="Tone (wholesome, chaotic...)" required />
+
+        <section class="card">
+          <details open>
+            <summary>AI Settings</summary>
+            <div id="ai-settings"></div>
+          </details>
+        </section>
+
+        <section class="card">
+          <h2>New Subreddit</h2>
+          <form id="create-subreddit-form" class="stacked-form">
+            <input type="text" name="name" placeholder="Name" required />
+            <input type="text" name="icon" placeholder="Icon URL (optional)" />
+            <input type="color" name="themeColor" value="#ff4500" aria-label="Theme color" />
+            <input type="text" name="tone" placeholder="Tone (wholesome, chaotic, academic...)" required />
             <textarea name="description" placeholder="Short description"></textarea>
-            <textarea name="deepDescription" placeholder="Deep description" required></textarea>
+            <textarea name="deepDescription" placeholder="Deep description — traditions, taboos, archetypes" required></textarea>
             <input type="text" name="rules" placeholder="Rules (comma separated)" />
             <input type="text" name="moderators" placeholder="Moderators (comma separated)" />
             <input type="text" name="famousMembers" placeholder="Famous members (comma separated)" />
-            <button type="submit">Create</button>
+            <button type="submit" class="primary">Create subreddit</button>
           </form>
         </section>
       </aside>
-      <main class="main-view">
-        <header class="toolbar">
-          <select id="subreddit-select"></select>
-          <button id="refresh-posts-btn">Refresh</button>
-          <button id="simulate-post-btn">Simulate Post</button>
-          <button id="start-loop-btn">Start Loop</button>
-          <button id="stop-loop-btn">Stop Loop</button>
-        </header>
-        <section class="subreddit-details" id="subreddit-details"></section>
-        <section class="post-creator">
-          <h3>Manual Post</h3>
-          <form id="create-post-form">
+
+      <section class="main-column">
+        <section class="card toolbar">
+          <label class="select-group">
+            <span>Active subreddit</span>
+            <select id="subreddit-select" aria-label="Choose subreddit"></select>
+          </label>
+          <div class="toolbar-actions">
+            <button id="refresh-posts-btn">Refresh</button>
+            <button id="simulate-post-btn" class="primary">Simulate post</button>
+            <button id="start-loop-btn">Start loop</button>
+            <button id="stop-loop-btn">Stop loop</button>
+          </div>
+        </section>
+
+        <section class="card details-card" id="subreddit-details">
+          <p class="empty-state">Create or choose a subreddit to see its culture profile.</p>
+        </section>
+
+        <section class="card post-creator">
+          <h2>Manual post</h2>
+          <form id="create-post-form" class="stacked-form">
             <input type="text" name="title" placeholder="Post title" required />
-            <textarea name="body" placeholder="Share something"></textarea>
+            <textarea name="body" placeholder="Share an update or prompt" required></textarea>
             <input type="text" name="author" placeholder="Author (optional)" />
-            <button type="submit">Post</button>
+            <button type="submit" class="primary">Publish</button>
           </form>
         </section>
-        <section class="feed" id="feed"></section>
-      </main>
-    </div>
+
+        <section class="card feed" id="feed">
+          <p class="empty-state">No posts yet. Simulate or add something manually!</p>
+        </section>
+      </section>
+    </main>
+
     <script type="module" src="/frontend/app.js"></script>
   </body>
 </html>

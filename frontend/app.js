@@ -21,6 +21,7 @@ const state = {
   keyVerified: false
 };
 
+const keyCard = document.getElementById('key-setup');
 const keyInput = document.getElementById('api-key-input');
 const testKeyBtn = document.getElementById('test-key-btn');
 const keyStatus = document.getElementById('key-status');
@@ -39,6 +40,8 @@ async function init() {
   restoreState();
   bindEvents();
   await hydrateSubreddits();
+  updateControls();
+  togglePostForm(Boolean(state.activeSubredditId));
 }
 
 function restoreState() {
@@ -48,8 +51,8 @@ function restoreState() {
   }
   if (stored.keyVerified) {
     state.keyVerified = true;
-    document.getElementById('key-setup').classList.add('verified');
-    keyStatus.textContent = 'Key verified for this session.';
+    keyCard.classList.add('verified');
+    keyStatus.textContent = 'API key verified for this browser session.';
   }
 }
 
@@ -66,7 +69,8 @@ function bindEvents() {
       state.keyVerified = true;
       saveState({ keyVerified: true });
       keyStatus.textContent = '✅ API key verified!';
-      document.getElementById('key-setup').classList.add('verified');
+      keyCard.classList.add('verified');
+      updateControls();
     } catch (error) {
       keyStatus.textContent = '❌ Key failed. Check console for details.';
       console.error(error);
@@ -93,8 +97,8 @@ function bindEvents() {
       state.subreddits.push(created);
       selectSubreddit(created.id);
       subredditForm.reset();
-      await loadPosts();
       renderSubredditOptions();
+      await loadPosts();
     } catch (error) {
       console.error('Failed to create subreddit', error);
     }
@@ -102,7 +106,7 @@ function bindEvents() {
 
   subredditSelect.addEventListener('change', async (event) => {
     const id = event.target.value;
-    selectSubreddit(id);
+    selectSubreddit(id || null);
     await loadPosts();
   });
 
@@ -110,6 +114,10 @@ function bindEvents() {
 
   simulatePostBtn.addEventListener('click', async () => {
     if (!state.activeSubredditId) return;
+    if (!state.keyVerified) {
+      keyStatus.textContent = 'Verify your API key before simulating posts.';
+      return;
+    }
     try {
       await simulatePost(state.activeSubredditId);
       await loadPosts();
@@ -120,6 +128,10 @@ function bindEvents() {
 
   startLoopBtn.addEventListener('click', async () => {
     if (!state.activeSubredditId) return;
+    if (!state.keyVerified) {
+      keyStatus.textContent = 'Verify your API key before starting the loop.';
+      return;
+    }
     try {
       await startSimulationLoop(state.activeSubredditId);
     } catch (error) {
@@ -210,15 +222,17 @@ async function hydrateSubreddits() {
 }
 
 function selectSubreddit(id) {
-  state.activeSubredditId = id;
-  saveState({ activeSubredditId: id });
-  subredditSelect.value = id ?? '';
+  state.activeSubredditId = id || null;
+  saveState({ activeSubredditId: state.activeSubredditId });
+  subredditSelect.value = state.activeSubredditId ?? '';
   renderSubredditDetails();
+  updateControls();
+  togglePostForm(Boolean(state.activeSubredditId));
 }
 
 async function loadPosts() {
   if (!state.activeSubredditId) {
-    feedContainer.innerHTML = '<p>Select a subreddit to view posts.</p>';
+    feedContainer.innerHTML = '<p class="empty-state">Select a subreddit to view posts.</p>';
     return;
   }
   try {
@@ -230,33 +244,48 @@ async function loadPosts() {
 }
 
 function renderSubredditOptions() {
-  subredditSelect.innerHTML = state.subreddits
-    .map((subreddit) => `<option value="${subreddit.id}">${subreddit.name}</option>`)
-    .join('');
+  const hasSubreddits = state.subreddits.length > 0;
+  const placeholderLabel = hasSubreddits ? 'Select a subreddit…' : 'No subreddits yet';
+  const options = [
+    `<option value="" ${state.activeSubredditId ? '' : 'selected'}>${placeholderLabel}</option>`,
+    ...state.subreddits.map((subreddit) => `<option value="${subreddit.id}">${subreddit.name}</option>`)
+  ];
+  subredditSelect.innerHTML = options.join('');
+  if (state.activeSubredditId) {
+    subredditSelect.value = state.activeSubredditId;
+  }
 }
 
 function renderSubredditDetails() {
   if (!state.activeSubredditId) {
-    detailsContainer.innerHTML = '<p>No subreddit selected.</p>';
+    detailsContainer.innerHTML = '<p class="empty-state">Create or choose a subreddit to see its culture profile.</p>';
     return;
   }
   const subreddit = state.subreddits.find((s) => s.id === state.activeSubredditId);
   if (!subreddit) {
-    detailsContainer.innerHTML = '<p>Subreddit not found.</p>';
+    detailsContainer.innerHTML = '<p class="empty-state">Subreddit not found.</p>';
     return;
   }
+  const themeColor = subreddit.themeColor || '#ff6b3d';
+  const icon = subreddit.icon
+    ? `<img src="${subreddit.icon}" alt="${subreddit.name}" />`
+    : `<span class="icon-fallback" aria-hidden="true">🧠</span>`;
   detailsContainer.innerHTML = `
-    <div style="border-left: 4px solid ${subreddit.themeColor}; padding-left: 1rem;">
-      <h2>
-        <span class="icon">${subreddit.icon ? `<img src="${subreddit.icon}" alt="${subreddit.name}" />` : '🧠'}</span>
-        r/${subreddit.name}
-      </h2>
-      <p>${subreddit.description ?? ''}</p>
-      <p><strong>Tone:</strong> ${subreddit.tone}</p>
-      <p><strong>Deep Description:</strong> ${subreddit.deepDescription}</p>
-      <p><strong>Rules:</strong> ${subreddit.rules.join(', ') || 'Not specified'}</p>
-      <p><strong>Moderators:</strong> ${subreddit.moderators.join(', ') || 'None'}</p>
-      <p><strong>Famous Members:</strong> ${subreddit.famousMembers.join(', ') || 'None'}</p>
+    <div class="subreddit-header" style="border-left: 4px solid ${themeColor};">
+      <div class="subreddit-heading">
+        <span class="icon">${icon}</span>
+        <div>
+          <h2>r/${subreddit.name}</h2>
+          <p class="tagline">${subreddit.description || 'No short description yet.'}</p>
+        </div>
+      </div>
+      <dl class="subreddit-meta">
+        <div><dt>Tone</dt><dd>${subreddit.tone}</dd></div>
+        <div><dt>Deep culture</dt><dd>${subreddit.deepDescription}</dd></div>
+        <div><dt>Rules</dt><dd>${subreddit.rules.join(', ') || 'Not specified'}</dd></div>
+        <div><dt>Moderators</dt><dd>${subreddit.moderators.join(', ') || 'None listed'}</dd></div>
+        <div><dt>Famous members</dt><dd>${subreddit.famousMembers.join(', ') || 'None yet'}</dd></div>
+      </dl>
     </div>
   `;
 }
@@ -265,6 +294,20 @@ function renderFeedSection() {
   const subreddit = state.subreddits.find((s) => s.id === state.activeSubredditId);
   const pinnedPostId = subreddit?.pinnedPostId;
   feedContainer.innerHTML = renderFeed(state.posts, pinnedPostId);
+}
+
+function updateControls() {
+  const hasSubreddit = Boolean(state.activeSubredditId);
+  refreshPostsBtn.disabled = !hasSubreddit;
+  simulatePostBtn.disabled = !hasSubreddit || !state.keyVerified;
+  startLoopBtn.disabled = !hasSubreddit || !state.keyVerified;
+  stopLoopBtn.disabled = !hasSubreddit;
+}
+
+function togglePostForm(enabled) {
+  Array.from(postForm.elements).forEach((element) => {
+    element.disabled = !enabled;
+  });
 }
 
 init();

@@ -1,11 +1,11 @@
 {
-  "apiEndpoint": "",
-  "model": "",
-  "temperature": "",
-  "maxTokens": "",
-  "minIntervalMs": "",
-  "maxIntervalMs": "",
-  "tokenBudget": "",
-  "retryAttempts": "",
-  "enableComments": ""
+  "apiEndpoint": "https://openrouter.ai/api/v1/chat/completions",
+  "model": "cognitivecomputations/dolphin-mistral-24b-venice-edition:free",
+  "temperature": "0.9",
+  "maxTokens": "600",
+  "minIntervalMs": "120000",
+  "maxIntervalMs": "300000",
+  "tokenBudget": "5000",
+  "retryAttempts": "2",
+  "enableComments": "true"
 }

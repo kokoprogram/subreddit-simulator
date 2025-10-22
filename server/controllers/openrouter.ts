@@ -7,6 +7,18 @@ import path from 'path';
 
 const OPENROUTER_DEFAULT_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 
+const DEFAULT_AI_CONFIG: AiConfig = {
+  apiEndpoint: OPENROUTER_DEFAULT_ENDPOINT,
+  model: 'cognitivecomputations/dolphin-mistral-24b-venice-edition:free',
+  temperature: '0.9',
+  maxTokens: '600',
+  minIntervalMs: '120000',
+  maxIntervalMs: '300000',
+  tokenBudget: '5000',
+  retryAttempts: '2',
+  enableComments: 'true'
+};
+
 interface SessionWithKey extends Request {
   session: {
     id: string;
@@ -31,15 +43,36 @@ export interface AiConfig {
   enableComments: string;
 }
 
-export async function readAiConfig(): Promise<AiConfig> {
-  const configPath = path.resolve(process.cwd(), 'config/ai.json');
-  const raw = await fs.readFile(configPath, 'utf8');
-  return JSON.parse(raw) as AiConfig;
+function normalizeAiConfig(config: Partial<AiConfig> | null | undefined): AiConfig {
+  const merged = { ...DEFAULT_AI_CONFIG, ...(config ?? {}) } as AiConfig;
+  return Object.fromEntries(
+    Object.entries(merged).map(([key, value]) => [
+      key,
+      value === undefined || value === null || value === ''
+        ? DEFAULT_AI_CONFIG[key as keyof AiConfig]
+        : String(value)
+    ])
+  ) as AiConfig;
 }
 
-export async function writeAiConfig(config: AiConfig): Promise<void> {
+export async function readAiConfig(): Promise<AiConfig> {
   const configPath = path.resolve(process.cwd(), 'config/ai.json');
-  await fs.writeFile(configPath, JSON.stringify(config, null, 2), 'utf8');
+  try {
+    const raw = await fs.readFile(configPath, 'utf8');
+    return normalizeAiConfig(JSON.parse(raw) as Partial<AiConfig>);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      await writeAiConfig(DEFAULT_AI_CONFIG);
+      return { ...DEFAULT_AI_CONFIG };
+    }
+    throw error;
+  }
+}
+
+export async function writeAiConfig(config: Partial<AiConfig>): Promise<void> {
+  const configPath = path.resolve(process.cwd(), 'config/ai.json');
+  const normalized = normalizeAiConfig(config);
+  await fs.writeFile(configPath, JSON.stringify(normalized, null, 2), 'utf8');
 }
 
 export function saveApiKeyToSession(req: SessionWithKey, encryptedKey: { iv: string; content: string; authTag: string }): void {
@@ -106,7 +139,7 @@ export async function testApiKey(apiKey: string): Promise<boolean> {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: 'openrouter/openai/gpt-4o-mini',
+        model: DEFAULT_AI_CONFIG.model,
         messages: [{ role: 'user', content: 'ping' }],
         max_tokens: 1
       })
@@ -146,16 +179,17 @@ export async function requestSubredditContent(options: {
   retryOverride?: number;
 }): Promise<GeneratedContent | null> {
   const { apiKey, prompt, config, retryOverride } = options;
-  const endpoint = config.apiEndpoint.trim() || OPENROUTER_DEFAULT_ENDPOINT;
-  const retryAttempts = Number(config.retryAttempts) || retryOverride || 2;
-  const temperature = config.temperature ? Number(config.temperature) : undefined;
-  const maxTokens = config.maxTokens ? Number(config.maxTokens) : undefined;
-  if (!config.model) {
+  const normalized = normalizeAiConfig(config);
+  const endpoint = normalized.apiEndpoint.trim() || OPENROUTER_DEFAULT_ENDPOINT;
+  const retryAttempts = Number(normalized.retryAttempts) || retryOverride || 2;
+  const temperature = normalized.temperature ? Number(normalized.temperature) : undefined;
+  const maxTokens = normalized.maxTokens ? Number(normalized.maxTokens) : undefined;
+  if (!normalized.model) {
     throw new Error('AI model not configured.');
   }
 
   const payload = {
-    model: config.model,
+    model: normalized.model,
     temperature,
     max_tokens: maxTokens,
     messages: [
@@ -181,40 +215,148 @@ export async function requestSubredditContent(options: {
 
     if (!response.ok) {
       console.error('OpenRouter response error', response.status, await response.text());
-      return loadFallbackContent(prompt.name);
+      return loadFallbackContent(prompt);
     }
 
     const json = await response.json();
     const content = json.choices?.[0]?.message?.content;
     if (!content) {
-      return loadFallbackContent(prompt.name);
+      return loadFallbackContent(prompt);
     }
 
     try {
       return JSON.parse(content) as GeneratedContent;
     } catch (error) {
       console.error('Failed to parse AI response', error, content);
-      return loadFallbackContent(prompt.name);
+      return loadFallbackContent(prompt);
     }
   } catch (error) {
     console.error('OpenRouter request failed', error);
-    return loadFallbackContent(prompt.name);
+    return loadFallbackContent(prompt);
   }
 }
 
-async function loadFallbackContent(subredditName: string): Promise<GeneratedContent | null> {
+async function loadFallbackContent(prompt: {
+  name: string;
+  deepDescription: string;
+  tone: string;
+  rules: string[];
+  moderators: string[];
+  famousMembers: string[];
+  enableComments: boolean;
+}): Promise<GeneratedContent | null> {
+  try {
+    return createLocalFallback(prompt);
+  } catch (error) {
+    console.error('Local fallback generation failed', error);
+  }
+
   try {
     const samplePath = path.resolve(process.cwd(), 'server/controllers/samples/fallback.json');
     const raw = await fs.readFile(samplePath, 'utf8');
     const sample = JSON.parse(raw) as GeneratedContent;
     return {
       ...sample,
-      title: `${subredditName} Snapshot: ${sample.title}`
+      title: `${prompt.name} Snapshot: ${sample.title}`
     };
   } catch (error) {
     console.error('Failed to load fallback content', error);
     return null;
   }
+}
+
+function pick<T>(items: T[]): T {
+  return items[Math.floor(Math.random() * items.length)];
+}
+
+function sentenceCase(input: string): string {
+  if (!input) {
+    return input;
+  }
+  return input.charAt(0).toUpperCase() + input.slice(1);
+}
+
+function createLocalFallback(prompt: {
+  name: string;
+  deepDescription: string;
+  tone: string;
+  rules: string[];
+  moderators: string[];
+  famousMembers: string[];
+  enableComments: boolean;
+}): GeneratedContent {
+  const keywords = prompt.deepDescription
+    .split(/[^a-zA-Z]+/)
+    .map((word) => word.trim())
+    .filter((word) => word.length > 4)
+    .slice(0, 12);
+
+  const tonePhrases: Record<string, string[]> = {
+    wholesome: ['gentle', 'supportive', 'uplifting'],
+    chaotic: ['unexpected', 'wild', 'offbeat'],
+    academic: ['rigorous', 'sourced', 'thoughtful'],
+    default: ['lively', 'spirited', 'curious']
+  };
+  const toneKey = prompt.tone.toLowerCase();
+  const toneDescriptor = pick(tonePhrases[toneKey as keyof typeof tonePhrases] ?? tonePhrases.default);
+
+  const themeKeyword = keywords.length > 0 ? pick(keywords) : prompt.tone || prompt.name;
+  const capitalizedKeyword = sentenceCase(themeKeyword);
+
+  const titleStarters = [
+    `Let's talk about ${capitalizedKeyword}`,
+    `${capitalizedKeyword} keeps popping up`,
+    `Today's ${capitalizedKeyword} check-in`,
+    `${capitalizedKeyword} and the community pulse`
+  ];
+
+  const contextLines = [
+    `This community prides itself on staying ${toneDescriptor} while exploring ${capitalizedKeyword.toLowerCase()}.`,
+    `The deep culture notes emphasise ${prompt.deepDescription.slice(0, 120)}...`,
+    `Moderators ${prompt.moderators.join(', ') || 'the mod team'} want to keep things aligned with our core values.`
+  ];
+
+  const body = [
+    pick([
+      `Hey r/${prompt.name}, I've been reflecting on how ${capitalizedKeyword.toLowerCase()} shapes our daily threads.`,
+      `Quick pulse check for r/${prompt.name}: what does ${capitalizedKeyword.toLowerCase()} look like for you right now?`,
+      `Inspired by a chat in modmail about ${capitalizedKeyword.toLowerCase()}, so let's surface it to the front page.`
+    ]),
+    pick(contextLines),
+    `How does this resonate with our rules${prompt.rules.length ? ` like ${prompt.rules.join(', ')}` : ''}?`
+  ].join('\n\n');
+
+  const baseAuthorPool = prompt.famousMembers.length > 0 ? prompt.famousMembers : ['u/SimulatedNarrator', 'u/SubCultureScribe'];
+  const author = pick(baseAuthorPool);
+
+  const baseUpvotes = Math.floor(Math.random() * 200) + 50;
+
+  const comments = !prompt.enableComments
+    ? []
+    : Array.from({ length: Math.floor(Math.random() * 3) + 1 }).map(() => ({
+        username: pick(
+          [
+            ...prompt.famousMembers,
+            'u/CommunityVoice',
+            'u/FirstTimePoster',
+            'u/MetaMod'
+          ].filter(Boolean) || ['u/CommunityVoice']
+        ),
+        body: pick([
+          `I love how this ties back to our culture of ${toneDescriptor} dialogue.`,
+          `Does anyone remember when we first talked about ${themeKeyword.toLowerCase()} last season?`,
+          `Mods might want to pin a resources thread if this keeps growing.`
+        ]),
+        upvotes: Math.floor(Math.random() * 80)
+      }));
+
+  return {
+    title: pick(titleStarters),
+    body,
+    author,
+    upvotes: baseUpvotes,
+    comments
+  };
 }
 
 export async function persistGeneratedPost(subredditId: string, generated: GeneratedContent): Promise<PostRecord> {
